@@ -247,7 +247,7 @@ static int64_t wall_ms(void)
 static const tg_host *H;
 static char g_dir[96], g_cmd[192], g_conf[192], g_status[192];
 static char g_enter[192], g_menu[192], g_launch[192], g_leave[192];
-static char g_flying[192];
+static char g_flying[192], g_rec[192], g_rec_taken[200];
 static char g_lock[192], g_radio[192], g_view[300], g_hook[300], g_out[300], g_home[300];
 
 /* One consumed press. Returns 0 on a clean decision, -1 when nothing should
@@ -463,6 +463,17 @@ static void no_signal(const char *status, char *out, size_t n)
  * left, in case it never does. */
 static int g_coming;
 
+/* Another mod's request file, consumed; anything but "on" and "off" asks nothing */
+static int rec_request(void)
+{
+    char v[8];
+    /* taken before it is read: one that replaces it meanwhile is the next round's */
+    if (rename(g_rec, g_rec_taken)) return REC_ASK_NONE;
+    const long n = read_file(g_rec_taken, v, sizeof v);
+    unlink(g_rec_taken);
+    return n == 2 && !memcmp(v, "on", 2) ? REC_ASK_START : n == 3 && !memcmp(v, "off", 3) ? REC_ASK_STOP : REC_ASK_NONE;
+}
+
 static void stock_ui_step(void)
 {
     char status[512], msg[STOCK_UI_MESSAGE] = "";
@@ -476,6 +487,7 @@ static void stock_ui_step(void)
     }
     if (g_coming > 0) g_coming--;
     stock_ui_set(on || g_coming > 0, connecting, battery, msg);
+    record_request(rec_request());
     record_step(on, have ? status : NULL);
 }
 
@@ -588,6 +600,9 @@ int analog_entry_start(const tg_host *host)
     snprintf(g_flying, sizeof g_flying, "%s/" FILES_FLYING, g_dir);
     unlink(g_flying);
     unlink(g_leave);      /* a marker from a UI that died unclaimed is stale */
+    snprintf(g_rec, sizeof g_rec, "%s/" TG_RECORD_REQUEST_FILE, g_dir);
+    snprintf(g_rec_taken, sizeof g_rec_taken, "%s.taken", g_rec);
+    unlink(g_rec);        /* so is a request */
     pthread_t th;
     pthread_attr_t a;
     pthread_attr_init(&a);

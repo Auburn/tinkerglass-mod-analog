@@ -163,6 +163,7 @@
 #define TG_RECORD_PAL_FPS_DEN 1000
 #define TG_RECORD_NTSC_FPS_NUM 60000
 #define TG_RECORD_NTSC_FPS_DEN 1001
+#define TG_RECORD_REQUEST_FILE "rec-toggle"
 
 #define TG_CAPTURE_SERVER "/system/bin/dji_media_server"
 #define TG_CAPTURE_LIB "/system/lib64/libOmxLcdcWBSource.so"
