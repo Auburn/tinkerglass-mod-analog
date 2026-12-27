@@ -297,7 +297,7 @@
         "10 min"
       ],
       "live": true,
-      "help": "Experimental. Unused this long and without a signal for as long, the picture ends and the radio parks with the memory clock lowered. A key, a move or putting the goggles on brings the picture back. Off: no park."
+      "help": "Goggles 3 only. Experimental. Unused this long and without a signal for as long, the picture ends and the radio parks with the memory clock lowered. A key, a move or putting the goggles on brings the picture back. Off: no park."
     },
     "power_off": {
       "type": "enum",
@@ -311,7 +311,7 @@
         "30 min"
       ],
       "live": true,
-      "help": "Experimental. Unused this long, the goggles switch off as their power button does, never sooner than 1 min after the time set for Power save. A warning of soft clicks fills the last minute; any use cancels it. Off: never."
+      "help": "Goggles 3 only. Experimental. Unused this long, the goggles switch off as their power button does, never sooner than 1 min after the time set for Power save. A warning of soft clicks fills the last minute; any use cancels it. Off: never."
     },
     "power_volume": {
       "type": "int",
