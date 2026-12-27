@@ -322,8 +322,11 @@ retry:
 double record_period(double wall, unsigned frames, double field)
 {
     if (frames < TG_RECORD_MIN_FRAMES || !(field > 0) || !(wall > 0)) return 0;
-    for (int k = 1; k <= 4; k++)        /* min_frames keeps two whole numbers further apart than the slack */
-        if (fabs(wall - frames * k * field) * 1e3 <= TG_RECORD_SLACK_MS) return k * field;
+    const double drift = wall * TG_RECORD_DRIFT_PPM / 1e3;      /* ms: single frames get lost all along */
+    for (int k = 1; k <= 4; k++) {      /* min_frames keeps two whole numbers further apart than both slacks */
+        const double late = (wall - frames * k * field) * 1e3;
+        if (late <= TG_RECORD_SLACK_MS + drift && late >= -(TG_RECORD_EARLY_MS + drift)) return k * field;
+    }
     return 0;
 }
 
