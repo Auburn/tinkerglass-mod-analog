@@ -692,7 +692,7 @@ static void an_aircraft_armed_while_the_picture_ends_is_not_parked_under(void) {
     request(1);
     CHECK(until("flying", "") && until("analog.status", "name=R5"));
     a_round();
-    CHECK(g_hold_tries == 0 && is(SET_FREQ, "4000000000\n") && has("analog.status", "name=R5"));
+    CHECK(g_hold_tries == 0 && is(SET_FREQ, "4000000000\n") && until("analog.status", "name=R5"));
     request(0);
     end();
     gone("flying");
