@@ -48,7 +48,7 @@ channels the radio takes (5470 to 5969 MHz) are offered: band X, L1-4, D1-3, U1-
 In DJI's menus and panels the joystick stays theirs: the picture's process (`view/quickkey.c`) claims the key
 through core.display's lease, which keeps it from the UI only while the UI shows nothing that takes the buttons.
 
-An RC Motion 3 works too: its joystick up opens the bar, and in the bar, its pages and the channel list the
+An RC Motion 3 works too (on the Goggles 3 with **Keep remote link** on, see [Safety](#safety)): its joystick up opens the bar, and in the bar, its pages and the channel list the
 joystick and wheel move, the trigger or wheel click is OK, and its Back button is Back.
 
 | | |
@@ -377,7 +377,8 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 
 - **The mod only receives.** The hook has no command to transmit and refuses writes to the transmitter's registers.
   Whether DJI's firmware sends anything by itself while it searches for an aircraft was not measured.
-- **The 2.4 GHz link to DJI's remotes is off while analog is on**, on the Goggles 3 only ([view/gfsk.c](view/gfsk.c)). It is a module of its
+- **The 2.4 GHz link to DJI's remotes is off while analog is on**, on the Goggles 3 only ([view/gfsk.c](view/gfsk.c)), unless the
+  setting **Keep remote link** is on (for an RC Motion 3 during analog; applies at once, not yet tried on the goggles). It is a module of its
   own that hops over its channels without a remote too. Its DJI service is stopped and the module put to sleep the way
   DJI leaves it with the goggles off: its radio off, its clock on. The goggles have no clock of their own and take the
   time from this one at the next start. A module that does not answer is held in reset instead (answers still queued
