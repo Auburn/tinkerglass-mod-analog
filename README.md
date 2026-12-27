@@ -31,7 +31,7 @@ transmitter, on the bench and in flight. What was validated and what was not is 
 ### Quick bar
 
 Over the analog picture, push the joystick **up**: a bar opens at the foot of the screen, where DJI's camera
-settings open over an O4 picture.
+settings open over an O4 picture. The bar and its Picture page take the console theme's colours.
 
 | Tile | |
 |---|---|

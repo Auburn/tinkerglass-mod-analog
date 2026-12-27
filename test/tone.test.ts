@@ -3,7 +3,7 @@
 // Run: pnpm test (or tsx --test mods/analog/test/tone.test.ts)
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxC } from "../../../host/testing.ts";
@@ -36,6 +36,27 @@ after(() => rmSync(TMP, { recursive: true, force: true }));
 test("the file, every setting at every level, and the filters before it", () => {
   const r = spawnSync(join(TMP, "tone_test"), { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, `the C test failed:\n${r.stdout ?? ""}${r.stderr ?? ""}`);
+});
+
+test("the quick bar draws in the theme's colours", () => {
+  const root = join(TMP, "themed");
+  const palette = join(root, RUN, CONTRACT.files.ui_palette);
+  for (const d of [DATA, LOG, join(RUN, "analog"), join(RUN, dirname(CONTRACT.files.popup)), dirname(join(RUN, CONTRACT.files.ui_palette))])
+    mkdirSync(join(root, d), { recursive: true });
+  // tg_palette_file: magic, version, 16 colours; the accent (role 4, the focus frame) is pure magenta
+  const file = Buffer.alloc(8 + 16 * 4);
+  file.writeUInt32LE(0x5447504c, 0);
+  file.writeUInt32LE(1, 4);
+  for (let i = 0; i < 16; i++) file.writeUInt32LE(i === 4 ? 0xffff00ff : 0xff202020, 8 + i * 4);
+  writeFileSync(palette, file);
+  const dump = join(root, "frame-%02d.ppm");
+  const r = spawnSync(join(TMP, "quickbar"), {
+    env: { ...process.env, TG_ROOT: root, TG_RUN_ROOT: join(root, RUN), TG_UI_KEYS: "BACK", TG_UI_DUMP: dump, TG_UI_FONTS: join(REPO, "device/lib/ui/font") },
+    encoding: "utf8", timeout: 20000,
+  });
+  assert.equal(r.status, 0, `quickbar failed:\n${r.stdout ?? ""}${r.stderr ?? ""}`);
+  const frame = readdirSync(root).filter((f) => f.endsWith(".ppm")).sort().at(-1)!;   /* the first is the empty popup */
+  assert.ok(readFileSync(join(root, frame)).includes(Buffer.from([255, 0, 255, 255, 0, 255])), "no accent in the frame");
 });
 
 test("the quick bar opens the adjuster, and each camera keeps its own values", () => {
