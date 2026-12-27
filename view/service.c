@@ -317,7 +317,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
             looked = mono_ms();
             settings_read(SERVICE_SETTINGS, &link);
         }
-        if (link.keep_link) {
+        if (!link.rfkill_2g4_gfsk) {
             if (hushed) {
                 gfsk_back();
                 hushed = 0;

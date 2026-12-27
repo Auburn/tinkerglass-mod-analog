@@ -538,14 +538,14 @@ static void module_comes_back_for_an_armed_aircraft(void) {
 }
 static void settings_text(const char *t) { FILE *f = fopen(g_settings, "w"); fputs(t, f); fclose(f); }
 static void module_is_kept_on_by_the_setting(void) {
-    settings_text("keep_remote_link=1\n");
+    settings_text("rfkill_2g4_gfsk=0\n");
     start(R5, "good");
     CHECK(until("analog.status", "name=R5"));
     usleep(60000);
     CHECK(!g_quiets);
-    settings_text("keep_remote_link=0\n");          /* live, both ways */
+    settings_text("rfkill_2g4_gfsk=1\n");          /* live, both ways */
     CHECK(quiet_comes());
-    settings_text("keep_remote_link=1\n");
+    settings_text("rfkill_2g4_gfsk=0\n");
     for (int i = 0; i < 400 && g_quiet; i++) usleep(5000);
     CHECK(!g_quiet);
     end();
