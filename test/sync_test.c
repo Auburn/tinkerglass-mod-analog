@@ -23,6 +23,7 @@ static double urand(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; retur
 
 static double vi_late;                          /* us the vertical interval's pulses come late */
 static double sag;                              /* the level's swing over a field, in sync heights (AC coupling) */
+static int broads = 6;                          /* the broad pulses of a field sync */
 static int bright;                              /* the right edge of the picture is white from line 100 to 170 */
 
 /* frequency in radians a sample: blanking -0.65, sync 0.45 below, picture up to 1.1 above (as measured on our recordings) */
@@ -32,7 +33,7 @@ static double picture(double n) {
     const long j = ((hl % 1050) + 1050) % 1050, fj = j % 525;
     double x = (2 * t - (double)hl) * PL / 2 / US;                 /* us into the half line */
     if (fj < 18 && (x -= vi_late) < 0) return -0.65;
-    const int eq = fj < 6 || (fj >= 12 && fj < 18), broad = fj >= 6 && fj < 12, start = j % 2 == 0, normal = fj >= 18;
+    const int eq = fj < 6 || (fj >= 6 + broads && fj < 18), broad = fj >= 6 && fj < 6 + broads, start = j % 2 == 0, normal = fj >= 18;
     if ((eq && x < 2.3) || (broad && x < 27.1) || (normal && start && x < 4.7)) return -0.65 - 0.45;
     const double lx = start ? x : x + PL / 2 / US;
     if (bright && normal && fj >= 200 && fj < 340 && lx > 45 && lx < 62.0) return 0.45;
@@ -308,6 +309,20 @@ static void false_field_syncs(void) {
     }
 }
 
+/* A camera whose field sync has not the standard six broad pulses: the picture stays where it was locked */
+static void other_broads(void) {
+    static const char *const what[] = { "four broad pulses", "five broad pulses", "six broad pulses", "seven broad pulses" };
+    for (broads = 4; broads <= 7; broads++) {
+        memset(&d, 0, sizeof d);
+        fm_cvbs_init(&d, (uint32_t)FS, 1);
+        fed = 0; phase = 0; n0 = 400.3; rs = 88172645463325252ull;
+        run((long)(0.25 * FS), 0);
+        calibrate();
+        steady(300, what[broads - 4]);
+    }
+    broads = 6;
+}
+
 /* The camera's fields move by whole lines, its lines stay: the other phase is still taken, and soon */
 static void fields_move(void) {
     for (int lines = 30; lines <= 230; lines += 50) {
@@ -465,6 +480,7 @@ static void weak_fields(void) {
 int main(void) {
     scenario(1);
     false_field_syncs();
+    other_broads();
     fields_move();
     fields_known();
     loose_vertical_interval();

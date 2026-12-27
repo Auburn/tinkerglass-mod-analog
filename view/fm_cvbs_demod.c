@@ -2420,6 +2420,7 @@ static int field_sync(fm_cvbs_demod_t *d, float frac)
              * syncs at another phase are seen (a camera restarted) */
             d->vsync_cooldown = 12;
             d->v_cand = 0;                  /* the camera is where it was: what came elsewhere was not its field sync */
+            d->vw_hits = 0;                 /* nor what half_line_field() found: with other than its six broad pulses it is a line off, and the two would take turns */
             d->frames_completed++;
             update_fly(d);
             return 1;
