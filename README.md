@@ -48,6 +48,9 @@ channels the radio takes (5470 to 5969 MHz) are offered: band X, L1-4, D1-3, U1-
 In DJI's menus and panels the joystick stays theirs: the picture's process (`view/quickkey.c`) claims the key
 through core.display's lease, which keeps it from the UI only while the UI shows nothing that takes the buttons.
 
+An RC Motion 3 works too: its joystick up opens the bar, and in the bar, its pages and the channel list the
+joystick and wheel move, the trigger or wheel click is OK, and its Back button is Back.
+
 | | |
 |---|---|
 | Channels | bands A, B, E, F, R and the others of the list between 5472 and 5967 MHz |
