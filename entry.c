@@ -470,7 +470,7 @@ static int rec_request(void)
     /* taken before it is read: one that replaces it meanwhile is the next round's */
     if (rename(g_rec, g_rec_taken)) return REC_ASK_NONE;
     const long n = read_file(g_rec_taken, v, sizeof v);
-    unlink(g_rec_taken);
+    remove(g_rec_taken);        /* a directory too: it would stop the next one */
     return n == 2 && !memcmp(v, "on", 2) ? REC_ASK_START : n == 3 && !memcmp(v, "off", 3) ? REC_ASK_STOP : REC_ASK_NONE;
 }
 

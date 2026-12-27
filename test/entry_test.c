@@ -503,7 +503,9 @@ int main(void)
         }
         mkdir(g_rec, 0700);             /* read() fails, for root too */
         CHECK(rec_request() == REC_ASK_NONE, "one that cannot be read: nothing");
-        rmdir(g_rec_taken); rmdir(dir);
+        put(g_rec, "on");
+        CHECK(rec_request() == REC_ASK_START, "and it is not in the way of the next");
+        rmdir(dir);
     }
 
     /* ---- and what the recorder does ---- */
