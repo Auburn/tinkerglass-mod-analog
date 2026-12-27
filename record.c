@@ -339,8 +339,6 @@ int record_wanted(int trigger, int long_press, int running)
 
 static int state(void) { return R.get ? state_of(R.get()) : IDLE; }
 int record_runs(void) { int s = state(); return s == STARTING || s == RECORDING; }
-/* pending first: a start that is over by then shows in the state */
-int record_active(void) { return start_pending() || record_runs(); }
 
 /* The worker gives DJI's rate back while the recorder is idle and no start of ours waits; the press thread sets the
  * camera's before its start, so a session ended outside a recording of ours leaves O4 its own rate */
@@ -439,6 +437,15 @@ static int source_waits(int s)
 
 /* What another mod asked for, REC_ASK_*, until it is done, a newer one or a press replaces it, or analog ends */
 static int g_ask, g_ask_posted;
+static int64_t g_ask_at;                /* when another mod last asked, monotonic ns */
+
+/* In this order, the one a start goes through: asked for, admitted, shown by DJI. A request that cannot start counts only
+ * for the settle time, or it would keep the goggles on for good. */
+int record_active(void)
+{
+    const int asked = F_GET(g_ask) == REC_ASK_START && now_ns(CLOCK_MONOTONIC) - F_GET(g_ask_at) <= TG_RECORD_SETTLE_MS * 1000000LL;
+    return asked || start_pending() || record_runs();
+}
 
 int record_press(int trigger, int long_press)
 {
@@ -503,6 +510,7 @@ void record_request(int ask)
         F_SET(M.until, 0);
         pthread_mutex_unlock(&g_rate);
     }
+    F_SET(g_ask_at, now_ns(CLOCK_MONOTONIC));
     F_SET(g_ask, ask);
     if (H) TG_LOG(H, TG_INFO, "recording: another mod asks for a %s", ask == REC_ASK_START ? "start" : "stop");
 }

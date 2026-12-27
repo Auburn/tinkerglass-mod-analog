@@ -566,6 +566,9 @@ int main(void)
         stream.type = SOURCE_WIRELESS;
         ask_round(REC_ASK_START);
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && !M.ready, "on with the source on wireless: held");
+        CHECK(record_active() && !start_pending() && !record_runs(), "one asked for that waits is a recording to the power watch");
+        g_ask_at -= (TG_RECORD_SETTLE_MS + 1) * 1000000LL;
+        CHECK(!record_active(), "but not for good");
         ui.refuses = 1; ask_round(REC_ASK_START); ui.refuses = 0;
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && M.ready, "on again: still wanted, also when the UI takes nothing now");
         ask_round(REC_ASK_NONE);
