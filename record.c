@@ -385,7 +385,8 @@ static void prepare_start(void *rm)
     capture_start(rm, standard);
 }
 
-static void dispatch_record(void *rm, int trigger, int s, int want)
+/* The recorder's answer, 0: done */
+static int dispatch_record(void *rm, int trigger, int s, int want)
 {
     int r = want ? R.start(rm) : R.stop(rm);
     if (r == 0) F_SET(g_ours, want);
@@ -404,6 +405,7 @@ static void dispatch_record(void *rm, int trigger, int s, int want)
         pthread_mutex_unlock(&g_rate);
     }
     TG_LOG(H, r ? TG_WARN : TG_INFO, "recording: %s (trigger %d, was %d): %d", want ? "start" : "stop", trigger, s, r);
+    return r;
 }
 
 /* Deliver a fresh press as a start, never as a toggle that could stop a later recording. */
@@ -474,8 +476,8 @@ static int ask_done(int ask)
         pthread_mutex_unlock(&g_rate);
         if (wait) return 0;
     }
-    dispatch_record(rm, BY_QUICK_BAR, s, ask == REC_ASK_START);
-    return 1;
+    /* a refused stop is tried again: who asked does not know of it, and the recording would go on */
+    return !dispatch_record(rm, BY_QUICK_BAR, s, ask == REC_ASK_START) || ask == REC_ASK_START;
 }
 
 /* UI thread, as DJI's own buttons */

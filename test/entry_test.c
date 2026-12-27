@@ -58,7 +58,7 @@ static int fake_run_path(int kind, const char *mod, char *out, int n) {
 }
 
 /* A recorder of DJI's, as record.c uses it */
-static struct { int state, start_slow, start_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; uint8_t manager[64]; void *instance; } D;
+static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; uint8_t manager[64]; void *instance; } D;
 #define DJI48 3145728
 #define DJI50 3276800
 #define DJI60 3932160                   /* over 65536: DJI's own after an O4 stream of 60 or 120 */
@@ -72,7 +72,7 @@ int capture_full(int on)
 }
 static void *rec_get(void) { return D.manager; }
 static int rec_start(void *rm) { (void)rm; D.full_at_start = D.full; if (!D.start_fails && !D.start_slow) D.state = STARTING; return D.start_fails; }
-static int rec_stop(void *rm) { (void)rm; D.state = STOPPING; return 0; }
+static int rec_stop(void *rm) { (void)rm; if (!D.stop_fails) D.state = STOPPING; return D.stop_fails; }
 static void (*g_meanwhile)(void);        /* another thread, right after the state was read */
 static int rec_get_state(void *rm)
 {
@@ -532,6 +532,13 @@ int main(void)
         CHECK(D.state == STOPPING && !g_ask, "off: stopped");
         ask_round(REC_ASK_STOP); SETTLED(IDLE); ask_round(REC_ASK_STOP);
         CHECK(D.state == IDLE && asked_starts == 1 && !g_ask, "off again: nothing");
+        D.state = RECORDING; D.stop_fails = -1; ask_round(REC_ASK_STOP);
+        CHECK(D.state == RECORDING && g_ask == REC_ASK_STOP, "off that the recorder refuses: kept");
+        D.stop_fails = 0; ask_round(REC_ASK_NONE);
+        CHECK(D.state == STOPPING && !g_ask, "and stopped the next round");
+        SETTLED(IDLE); D.start_fails = -1; ask_round(REC_ASK_START); D.start_fails = 0; ask_round(REC_ASK_NONE);
+        CHECK(asked_starts == 2 && D.state == IDLE && !g_ask, "on that it refuses: not tried again");
+        asked_starts = 1;
 
         D.state = STOPPING; ask_round(REC_ASK_START); ask_round(REC_ASK_NONE);
         CHECK(asked_starts == 1 && g_ask == REC_ASK_START, "on while it stops: kept");
