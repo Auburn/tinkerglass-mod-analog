@@ -252,6 +252,13 @@ three failed attempts. DJI handles manual and automatic O4 recording throughout.
 before restoration may include the OSD. The saved OSD setting stays as it was. If the required symbols are
 missing, the mod logs a warning and leaves the source to DJI.
 
+**Recording from another mod.** A mod starts or stops a recording by putting a file `rec-toggle` with `on` or `off` in it,
+without a newline, into `/data/tinkerglass/data/analog`: written under another name there, then renamed. Both say what is
+wanted, so asking twice changes nothing, and the last one counts. Analog looks four times a second. An `on` that comes while
+the recorder stops or its source is switched starts as soon as that is done, unless an `off` comes first. What was asked
+before the UI started or while analog is off is dropped, and any other content is ignored. The
+[ELRS Backpack](https://github.com/FLORIANSV35/tinkerglass-mod-backpack) mod records from the radio this way.
+
 **A question of DJI's, asked once.** While O4's background recorder is idle, DJI's UI keeps asking the media service for
 the last background clip, and the service decodes part of every stored clip each time. In analog that went on for the whole
 flight. The preload keeps the first answer while analog runs ([clip_poll.c](clip_poll.c)); measured on the bench with eight
