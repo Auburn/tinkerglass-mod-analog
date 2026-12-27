@@ -435,8 +435,21 @@ static int source_waits(int s)
     return instance && !F_GET(M.ready);
 }
 
-/* What another mod asked for, REC_ASK_*, until it is done, a newer one or a press replaces it, or analog ends */
+/* What another mod asked for, REC_ASK_*, or with ASK_AUTO the automatic recording, until it is done, a newer one or a press
+ * replaces it, or analog ends */
+enum { ASK_AUTO = 4 };
 static int g_ask, g_ask_posted;
+/* A press until its start shows in start_pending, a new request, and the UI's look at the recorder and call to it: one after
+ * the other, so that a stop a press took back never reaches the recording after it, and a lock never takes the pilot's start
+ * for its own. Taken before g_rate */
+static pthread_mutex_t g_ask_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Recording by itself: the next lock starts one; the one that runs is its own; or a press or another mod decided, and it
+ * keeps out until the picture has been gone */
+enum { AUTO_READY, AUTO_OWN, AUTO_OUT };
+static int g_auto;
+static int g_gone;                      /* worker only: rounds without a picture */
+#define AUTO_GONE 20                    /* rounds (5 s) */
 
 int record_press(int trigger, int long_press)
 {
@@ -445,34 +458,36 @@ int record_press(int trigger, int long_press)
     const int s = state_of(rm);
     const int want = s == STOPPING ? -1 : record_wanted(trigger, long_press, s == STARTING || s == RECORDING);
     if (want < 0 || !rm) return 1;
+    pthread_mutex_lock(&g_ask_lock);
+    F_SET(g_auto, AUTO_OUT);
     F_SET(g_ask, REC_ASK_NONE);         /* the pilot's is newer */
     if (want) {
         pthread_mutex_lock(&g_rate);
-        if (!stock_ui_analog()) { pthread_mutex_unlock(&g_rate); return 0; }
+        if (!stock_ui_analog()) { pthread_mutex_unlock(&g_rate); pthread_mutex_unlock(&g_ask_lock); return 0; }
         if (source_waits(s)) {
             const int64_t now = now_ns(CLOCK_MONOTONIC);
             M.trigger = trigger;
             F_SET(M.until, F_GET(M.until) > now ? 0 : now + 1000000000LL);
             pthread_mutex_unlock(&g_rate);
+            pthread_mutex_unlock(&g_ask_lock);
             return 1;
         }
         prepare_start(rm);
         pthread_mutex_unlock(&g_rate);
     } else F_SET(M.until, 0);
+    pthread_mutex_unlock(&g_ask_lock);
     dispatch_record(rm, trigger, s, want);
     return 1;
 }
 
-/* 1: done, 0: again next round. Never a toggle: the recorder may change between the look and the call */
-static int ask_done(int ask)
+/* Under g_ask_lock: 1: done, 0: again next round. Never a toggle */
+static int ask_done(void *rm, int ask)
 {
-    if (!R.get || !stock_ui_analog()) return 1;
-    void *rm = R.get();
-    if (!rm) return 1;
+    const int start = ask & REC_ASK_START;
     const int starting = start_pending();       /* before the state: a start that is over by then shows in it */
     const int s = state_of(rm), runs = s == STARTING || s == RECORDING;
-    if (runs == (ask == REC_ASK_START)) return runs || s != IDLE || !starting;     /* a start not shown yet: stopped when it is */
-    if (ask == REC_ASK_START) {
+    if (runs == start) return runs || s != IDLE || !starting;       /* a start not shown yet: stopped when it is */
+    if (start) {
         pthread_mutex_lock(&g_rate);
         const int wait = s == STOPPING || start_pending() || !stock_ui_analog() || source_waits(s);
         if (!wait) prepare_start(rm);
@@ -480,7 +495,7 @@ static int ask_done(int ask)
         if (wait) return 0;
     }
     /* a refused stop is tried again: who asked does not know of it, and the recording would go on */
-    return !dispatch_record(rm, BY_QUICK_BAR, s, ask == REC_ASK_START) || ask == REC_ASK_START;
+    return !dispatch_record(rm, BY_QUICK_BAR, s, start) || start;
 }
 
 /* UI thread, as DJI's own buttons */
@@ -488,21 +503,76 @@ static void ask_apply(void *arg)
 {
     (void)arg;
     F_SET(g_ask_posted, 0);
-    int ask = F_GET(g_ask);
-    if (ask != REC_ASK_NONE && ask_done(ask))           /* a newer one that came meanwhile stays */
-        __atomic_compare_exchange_n(&g_ask, &ask, REC_ASK_NONE, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
+    void *rm = R.get && stock_ui_analog() ? R.get() : NULL;
+    pthread_mutex_lock(&g_ask_lock);
+    const int ask = F_GET(g_ask);
+    if (ask != REC_ASK_NONE && (!rm || ask_done(rm, ask))) F_SET(g_ask, REC_ASK_NONE);
+    pthread_mutex_unlock(&g_ask_lock);
 }
 
 void record_request(int ask)
 {
     if (ask == REC_ASK_NONE) return;
+    pthread_mutex_lock(&g_ask_lock);
     if (ask == REC_ASK_STOP) {          /* a press held for the source: before source_step can start it */
         pthread_mutex_lock(&g_rate);
         F_SET(M.until, 0);
         pthread_mutex_unlock(&g_rate);
     }
+    F_SET(g_auto, AUTO_OUT);
     F_SET(g_ask, ask);
+    pthread_mutex_unlock(&g_ask_lock);
     if (H) TG_LOG(H, TG_INFO, "recording: another mod asks for a %s", ask == REC_ASK_START ? "start" : "stop");
+}
+
+/* One runs or is about to */
+static int recording_wanted(void)
+{
+    const int s = state_of(manager());
+    return s == STARTING || s == RECORDING || start_pending() || F_GET(g_ask) == REC_ASK_START || F_GET(M.until) > now_ns(CLOCK_MONOTONIC);
+}
+
+/* Takes back what the automatic recording asked for; 1: it was not carried out yet */
+static int auto_withdraw(void)
+{
+    pthread_mutex_lock(&g_ask_lock);
+    const int held = F_GET(g_ask) & ASK_AUTO;
+    if (held) F_SET(g_ask, REC_ASK_NONE);
+    pthread_mutex_unlock(&g_ask_lock);
+    return held;
+}
+
+void record_auto(int on, const char *status)
+{
+    const int viewing = status && !strncmp(status, "state=viewing\n", 14);
+    const int locked = viewing && strstr(status, "\nlink=1\n");
+    /* a weak picture without a lock is still one */
+    g_gone = locked || (viewing && strstr(status, "\nvideo=1\n")) ? 0 : g_gone + 1;
+    if (!on || !R.instance) {           /* without the manager a recording of the pilot's cannot be seen */
+        auto_withdraw();
+        F_SET(g_auto, AUTO_READY);
+        return;
+    }
+    const int was = F_GET(g_auto);
+    int next = was, ask = REC_ASK_NONE;
+    if (g_gone >= AUTO_GONE) {
+        next = AUTO_READY;
+        if (was == AUTO_OWN) ask = REC_ASK_STOP;
+    } else if (was == AUTO_READY && !g_gone && auto_withdraw() && recording_wanted()) {
+        next = AUTO_OWN;                /* the picture is back before the stop: it goes on */
+    } else if (was == AUTO_READY && locked && F_GET(g_ask) != REC_ASK_STOP) {   /* another mod's stop comes first */
+        next = recording_wanted() ? AUTO_OUT : AUTO_OWN;
+        if (next == AUTO_OWN) ask = REC_ASK_START;
+    }
+    if (next == was) return;
+    pthread_mutex_lock(&g_ask_lock);
+    const int mine = F_GET(g_auto) == was;      /* a press that came meanwhile wins */
+    if (mine) {
+        F_SET(g_auto, next);
+        if (ask != REC_ASK_NONE) F_SET(g_ask, ask | ASK_AUTO);
+    }
+    pthread_mutex_unlock(&g_ask_lock);
+    if (H && mine && ask != REC_ASK_NONE) TG_LOG(H, TG_INFO, "recording: by itself: %s", ask == REC_ASK_START ? "the picture locked" : "the picture is gone");
 }
 
 static void ask_step(int analog)
