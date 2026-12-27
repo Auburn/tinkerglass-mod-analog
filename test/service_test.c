@@ -47,7 +47,7 @@ int trim_back(void) { g_backs++; return g_back_fails ? -2 : 0; }
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s (loads %d stocks %d)\n", __func__, __LINE__, #c, g_loads, g_stocks); fails++; } } while (0)
 
-static int log_starts, log_stops;
+static int log_starts, log_stops, log_start_saw_ddr;
 static int service_locked(void) {
     const int fd = open(F.lock, O_RDWR);
     if (fd < 0) return 0;
@@ -58,6 +58,7 @@ static int service_locked(void) {
 int logstamp_start(int lock) {
     CHECK(lock >= 0 && service_locked());
     log_starts++;
+    log_start_saw_ddr = access(TG_POWER_DDR_SAVED, F_OK) == 0;
     return 0;
 }
 void logstamp_stop(void) {
@@ -766,6 +767,7 @@ static void a_killed_service_s_ddr_goes_back(void) {
     start(R5, "good");
     CHECK(until("analog.status", "name=R5"));
     CHECK(is(SET_FREQ, "4000000000\n") && !has(TG_POWER_DDR_SAVED, ""));
+    CHECK(log_start_saw_ddr);                           /* the log starts first: it empties the file the recovery writes to */
     end();
 }
 
