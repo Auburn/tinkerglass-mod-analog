@@ -339,6 +339,8 @@ int record_wanted(int trigger, int long_press, int running)
 
 static int state(void) { return R.get ? state_of(R.get()) : IDLE; }
 int record_runs(void) { int s = state(); return s == STARTING || s == RECORDING; }
+/* pending first: a start that is over by then shows in the state */
+int record_active(void) { return start_pending() || record_runs(); }
 
 /* The worker gives DJI's rate back while the recorder is idle and no start of ours waits; the press thread sets the
  * camera's before its start, so a session ended outside a recording of ours leaves O4 its own rate */
