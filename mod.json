@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "sdk": "^1.9.0",
+  "sdk": "^1.10.0",
   "id": "analog",
   "name": "Analog FPV",
   "version": "0.9.0",

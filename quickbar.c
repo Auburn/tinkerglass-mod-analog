@@ -121,6 +121,10 @@ _Static_assert(AD_Y <= BAR_Y && AD_Y + AD_H <= BAR_Y + BAR_H && AD_X >= BAR_X &&
 
 enum { T_SEARCH, T_PICTURE, T_BAND, T_CHANNEL, T_FREQ, T_SIGNAL };
 
+/* pointer target ids, plus the tile; an arrow shows only on the focused tile, but takes a click always */
+enum { HIT_BG, HIT_TILE = 10, HIT_UP = 20, HIT_DOWN = 30 };
+#define ARROW_W 52
+
 typedef struct {
     int band, channel;             /* what Band and Channel show */
     int tuned_band, tuned_channel; /* what the radio is on */
@@ -305,6 +309,15 @@ static void wipe(tg_ui *ui)
 static void draw(tg_ui *ui, const state_t *s, int focus, const char *search_note, const char *apply_note)
 {
     wipe(ui);
+    tg_ui_targets_clear(ui);
+    tg_ui_target_add(ui, BAR_X, BAR_Y, BAR_W, BAR_H, HIT_BG);
+    for (int i = T_SEARCH; i <= T_FREQ; i++)
+        tg_ui_target_add(ui, tile_x(i), BAR_Y + PAD, TILE_W, TILE_H, HIT_TILE + i);
+    for (int i = T_BAND; i <= T_CHANNEL; i++) {     /* the arrows' column, its upper and lower half */
+        const int x = tile_x(i) + TILE_W - ARROW_W;
+        tg_ui_target_add(ui, x, BAR_Y + PAD, ARROW_W, TILE_H / 2, HIT_UP + i);
+        tg_ui_target_add(ui, x, BAR_Y + PAD + TILE_H / 2, ARROW_W, TILE_H / 2, HIT_DOWN + i);
+    }
     tg_ui_rect(ui, BAR_X, BAR_Y, BAR_W, BAR_H, tg_ui_corner(ui, 28), adjust_card(ui));
     tg_ui_outline(ui, BAR_X, BAR_Y, BAR_W, BAR_H, tg_ui_corner(ui, 28), 1, AD_ROLE(CARD_EDGE));
     const int sep = tile_x(T_FREQ) - SEP / 2 - GAP / 2;
@@ -337,6 +350,25 @@ static void draw(tg_ui *ui, const state_t *s, int focus, const char *search_note
 
 /* ---- the bar ------------------------------------------------------------------ */
 
+/* Point: the tile takes the focus. Click: the key the tile or its arrow stands for; beside the bar, Back */
+static int pointer_key(const tg_ui *ui, int k, int *focus)
+{
+    if (k != TG_UI_POINT && k != TG_UI_CLICK) return k;
+    const tg_ui_target t = tg_ui_hit(ui);
+    const int click = k == TG_UI_CLICK;
+    if (t.zone != TG_UI_CUSTOM) return click ? TG_UI_BACK : TG_UI_NONE;
+    if (t.index == HIT_BG) return TG_UI_NONE;
+    const int tile = t.index % 10;
+    if (tile == T_FREQ) {           /* shows what OK on Band or Channel would tune: a click does that */
+        if (!click) return TG_UI_NONE;
+        if (*focus < T_BAND) *focus = T_CHANNEL;
+        return TG_UI_OK;
+    }
+    *focus = tile;
+    if (!click) return TG_UI_NONE;
+    return t.index >= HIT_DOWN ? TG_UI_DOWN : t.index >= HIT_UP ? TG_UI_UP : TG_UI_OK;
+}
+
 int main(void)
 {
     tgc_path(g_dir, sizeof g_dir, TG_PATH_ANALOG_DIR);
@@ -347,6 +379,7 @@ int main(void)
     tg_ui *ui = tg_ui_open_popup_at("analog", BAR_X, POP_Y, BAR_W, POP_H);
     if (!ui) return 1;
     tg_ui_key_sounds(ui);
+    tg_ui_pointer(ui, 1);
     tg_ui_key_sound(ui, TG_UI_UP);      /* the push that opened the bar */
     state_t s = { 0 };
     load_conf(&s);
@@ -359,8 +392,13 @@ int main(void)
     draw(ui, &s, focus, search_note, apply_note);
 
     for (;;) {
-        const int k = tg_ui_key(ui, POLL_MS);
+        const int key = tg_ui_key(ui, POLL_MS);
+        const int k = pointer_key(ui, key, &focus);
         const int64_t now = tgc_mono_ms();
+        if (key == TG_UI_POINT) {       /* a hand on the bar keeps it open */
+            last_key = now;
+            if (focus != T_SEARCH) { search_note = NULL; search_armed = 0; }
+        }
         if (k == TG_UI_EXIT || k == TG_UI_BACK) break;
         if (k != TG_UI_NONE) {
             last_key = now;

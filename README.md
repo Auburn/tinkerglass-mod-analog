@@ -49,7 +49,9 @@ In DJI's menus and panels the joystick stays theirs: the picture's process (`vie
 through core.display's lease, which keeps it from the UI only while the UI shows nothing that takes the buttons.
 
 An RC Motion 3 works too (on the Goggles 3 with **2.4 GHz RF kill** off, see [Safety](#safety)): its joystick up opens the bar, and in the bar, its pages and the channel list the
-joystick and wheel move, the trigger or wheel click is OK, and its Back button is Back.
+joystick and wheel move, the trigger or wheel click is OK, and its Back button is Back. Its pointer selects what it
+is over and the trigger clicks it: channels, tabs, rows and tiles; on a value tile the upper half is Up and the lower
+half Down (the quick bar's Band and Channel: on the arrows); a click beside the card or bar is Back.
 
 | | |
 |---|---|

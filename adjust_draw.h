@@ -10,6 +10,8 @@
 #include "tg_ui.h"
 
 enum { AD_CAMERA, AD_BRIGHT, AD_CONTRAST, AD_COLOUR, AD_RESET, AD_TILES };
+/* pointer target ids, plus the tile */
+enum { AD_HIT_BG, AD_HIT_TILE = 10, AD_HIT_DOWN = 20 };
 
 #define AD_TILE_W 220
 #define AD_TILE_H 132
@@ -63,12 +65,18 @@ static inline void adjust_draw(tg_ui *ui, tone_file_t *t, int focus, const char 
     static const char *const CAPTION[AD_TILES] = { "CAMERA", "BRIGHTNESS", "CONTRAST", "COLOUR", "RESET" };
     uint32_t *px = tg_ui_pixels(ui);
     for (int y = AD_Y; y < AD_Y + AD_H; y++) memset(px + (size_t)y * TG_UI_W + AD_X, 0, AD_W * 4);
+    tg_ui_targets_clear(ui);
+    tg_ui_target_add(ui, AD_X, AD_Y, AD_W, AD_H, AD_HIT_BG);
     tg_ui_rect(ui, AD_X, AD_Y, AD_W, AD_H, tg_ui_corner(ui, 28), adjust_card(ui));
     tg_ui_outline(ui, AD_X, AD_Y, AD_W, AD_H, tg_ui_corner(ui, 28), 1, AD_ROLE(CARD_EDGE));
     for (int i = 0; i < AD_TILES; i++) {
         const int x = AD_X + AD_PAD + i * (AD_TILE_W + AD_GAP), y = AD_Y + AD_PAD;
         const int8_t *v = adjust_value(t, i);
-        tg_ui_rect(ui, x, y, AD_TILE_W, AD_TILE_H, tg_ui_corner(ui, 18), i == focus ? AD_ROLE(SELECTION) : AD_ROLE(TILE));
+        if (i == AD_RESET) tg_ui_target_add(ui, x, y, AD_TILE_W, AD_TILE_H, AD_HIT_TILE + i);
+        else {                          /* upper half: Up, lower half: Down */
+            tg_ui_target_add(ui, x, y, AD_TILE_W, AD_TILE_H / 2, AD_HIT_TILE + i);
+            tg_ui_target_add(ui, x, y + AD_TILE_H / 2, AD_TILE_W, AD_TILE_H / 2, AD_HIT_DOWN + i);
+        }(ui, x, y, AD_TILE_W, AD_TILE_H, tg_ui_corner(ui, 18), i == focus ? AD_ROLE(SELECTION) : AD_ROLE(TILE));
         if (i == focus) tg_ui_outline(ui, x, y, AD_TILE_W, AD_TILE_H, tg_ui_corner(ui, 18), 3, AD_ROLE(ACCENT));
         tg_ui_text(ui, TG_FONT_SMALL, x + (AD_TILE_W - tg_ui_text_width(ui, TG_FONT_SMALL, CAPTION[i])) / 2, y + 14, CAPTION[i], AD_ROLE(MUTED));
         char s[8];
@@ -77,6 +85,10 @@ static inline void adjust_draw(tg_ui *ui, tone_file_t *t, int focus, const char 
         const char *text = i == AD_RESET ? "OK" : s;
         tg_ui_text(ui, TG_FONT_TITLE, x + (AD_TILE_W - tg_ui_text_width(ui, TG_FONT_TITLE, text)) / 2, y + 44, text, v && *v ? AD_CHANGED : AD_ROLE(TEXT));
         const int gx = x + 24, gw = AD_TILE_W - 48, gy = y + AD_TILE_H - 20;
+        if (i == focus && i != AD_RESET) {     /* what the pointer clicks */
+            tg_ui_text(ui, TG_FONT_STRONG, x + AD_TILE_W - 30, y + 34, "+", AD_ROLE(MUTED));
+            tg_ui_text(ui, TG_FONT_STRONG, x + AD_TILE_W - 28, y + 68, "-", AD_ROLE(MUTED));
+        }
         if (v) {                        /* where it is between its ends, from the middle */
             tg_ui_rect(ui, gx, gy, gw, 6, 3, AD_ROLE(OFF));
             const int mid = gx + gw / 2, d = *v * (gw / 2) / TONE_MOST;

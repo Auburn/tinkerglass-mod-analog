@@ -59,6 +59,24 @@ test("the quick bar draws in the theme's colours", () => {
   assert.ok(readFileSync(join(root, frame)).includes(Buffer.from([255, 0, 255, 255, 0, 255])), "no accent in the frame");
 });
 
+test("the quick bar's pointer: tiles, their arrows and the adjuster's halves", () => {
+  const root = join(TMP, "pointer");
+  for (const d of [DATA, LOG, join(RUN, "analog"), join(RUN, dirname(CONTRACT.files.popup))]) mkdirSync(join(root, d), { recursive: true });
+  const run = (keys: string) => {
+    const r = spawnSync(join(TMP, "quickbar"), {
+      env: { ...process.env, TG_ROOT: root, TG_RUN_ROOT: join(root, RUN), TG_UI_KEYS: keys, TG_UI_FONTS: join(REPO, "device/lib/ui/font") },
+      encoding: "utf8", timeout: 20000,
+    });
+    assert.equal(r.status, 0, `quickbar failed:\n${r.stdout ?? ""}${r.stderr ?? ""}`);
+  };
+  // Picture, then brightness' upper half twice and contrast's lower half; beside the bar saves and closes
+  run("CLICK@607:960,CLICK@726:880,CLICK@726:880,CLICK@960:950,CLICK@5:5");
+  assert.equal(readFileSync(join(root, DATA, "picture.conf"), "utf8"), "camera=1\n1=2 -1 0\n2=0 0 0\n3=0 0 0\n4=0 0 0\n");
+  // the channel tile's upper arrow, then Frequency tunes what it shows
+  run("CLICK@1134:920,CLICK@1313:960");
+  assert.equal(readFileSync(join(root, DATA, "analog.cmd"), "utf8"), "set-mode analog band R ch 2 freq 5695\n");
+});
+
 test("the quick bar opens the adjuster, and each camera keeps its own values", () => {
   const root = join(TMP, "root");
   for (const d of [DATA, LOG, join(RUN, "analog"), join(RUN, dirname(CONTRACT.files.popup))]) mkdirSync(join(root, d), { recursive: true });
