@@ -380,7 +380,7 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 - **The mod only receives.** The hook has no command to transmit and refuses writes to the transmitter's registers.
   Whether DJI's firmware sends anything by itself while it searches for an aircraft was not measured.
 - **The 2.4 GHz link to DJI's remotes is off while analog is on**, on the Goggles 3 only ([view/gfsk.c](view/gfsk.c)), unless the
-  setting **2.4 GHz RF kill** (`rfkill_2g4_gfsk`, on by default) is off (for an RC Motion 3 during analog; applies at once, not yet tried on the goggles). It is a module of its
+  setting **2.4 GHz RF kill** (`rfkill_2g4_gfsk`, on by default) is off (for an RC Motion 3 during analog; applies at once, tried on the Goggles 3). It is a module of its
   own that hops over its channels without a remote too. Its DJI service is stopped and the module put to sleep the way
   DJI leaves it with the goggles off: its radio off, its clock on. The goggles have no clock of their own and take the
   time from this one at the next start. A module that does not answer is held in reset instead (answers still queued
