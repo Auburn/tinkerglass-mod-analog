@@ -435,7 +435,7 @@ static int source_waits(int s)
     return instance && !F_GET(M.ready);
 }
 
-/* What another mod or the automatic recording asked for, REC_ASK_*, until it is done, a newer one or a press replaces it,
+/* What another mod, Back pushed twice or the automatic recording asked for, REC_ASK_*, until it is done, a newer one or a press replaces it,
  * or analog ends */
 static int g_ask, g_ask_posted;
 static int64_t g_ask_at;                /* when another mod last asked, monotonic ns */
@@ -522,7 +522,7 @@ void record_request(int ask)
     F_SET(g_auto, AUTO_OUT);
     F_SET(g_ask_at, now_ns(CLOCK_MONOTONIC));
     F_SET(g_ask, ask);
-    if (H) TG_LOG(H, TG_INFO, "recording: another mod asks for a %s", ask == REC_ASK_START ? "start" : "stop");
+    if (H) TG_LOG(H, TG_INFO, "recording: asked to %s", ask == REC_ASK_START ? "start" : "stop");
 }
 
 void record_auto(int on, const char *status)

@@ -54,7 +54,7 @@ through core.display's lease, which keeps it from the UI only while the UI shows
 | Antennas | Goggles 3: four of the six at a time, combined; the left and the right one each from the fold-out or the headband. Goggles N3: all four, combined |
 | No signal | the noise stays visible, always: a pilot may still see something in it. DJI's message box names the channel |
 | Interference | lines torn by short bursts (Wi-Fi) are replaced by the previous field's, for two fields at most |
-| Recording | the Record button and the shortcut bar, with the goggles' own recorder: every field, 59.94 fps with NTSC and 50 with PAL (29.97 and 25 where DJI's capture is not the one we know), the goggles' UI is in it. The file lasts as long as the flight: the recorder's frame rate is set to the camera's for each recording and given back after, and the frame times of a finished recording are made even |
+| Recording | the Record button and the shortcut bar, with the goggles' own recorder: every field, 59.94 fps with NTSC and 50 with PAL (29.97 and 25 where DJI's capture is not the one we know), the goggles' UI is in it. The file lasts as long as the flight: the recorder's frame rate is set to the camera's for each recording and given back after, and the frame times of a finished recording are made even. Back pushed twice over the picture starts or stops one |
 | Album | the picture pauses while a video plays and comes back by itself |
 | Flying O4 | ANALOG, a search and a new channel are refused while a connected O4 aircraft is armed, and for 10 s after its link is lost |
 | Sleep | no screensaver and no sleep while analog is on, with a signal or without: switch the goggles off after flying, or set [Power save](#power-save) |
@@ -322,7 +322,7 @@ missing, the mod logs a warning and leaves the source to DJI.
 
 **Recording from another mod.** A mod starts or stops a recording by putting a file `rec-toggle` with `on` or `off` in it,
 without a newline, into `/data/tinkerglass/data/analog`: written under another name there, then renamed. Both say what is
-wanted, so asking twice changes nothing, and the last one counts. Analog looks four times a second. An `on` that comes while
+wanted, so asking twice changes nothing, and the last one counts (`toggle` is for Back pushed twice). Analog looks four times a second. An `on` that comes while
 the recorder stops or its source is switched starts as soon as that is done, unless an `off` comes first. What was asked
 before the UI started or while analog is off is dropped, and any other content is ignored. The
 [ELRS Backpack](https://github.com/FLORIANSV35/tinkerglass-mod-backpack) mod records from the radio this way.
@@ -331,6 +331,10 @@ before the UI started or while analog is off is dropped, and any other content i
 weak picture without a lock is still one, a video played from the Album or the open channel list is none. A press of Record or
 another mod's request comes first: what was stopped that way stays stopped until the picture has been gone for 5 s, and what
 was started that way is not stopped. Turning the setting off does not stop a recording that runs. Tried on Goggles 3, not on the N3.
+
+**Back pushed twice** over the picture, within half a second, starts or stops a recording. Menus and panels keep the button, and
+for a second after one closes it counts for nothing, as pilots push it several times to leave. A single push over the picture
+does not reach DJI's UI.
 
 **A question of DJI's, asked once.** While O4's background recorder is idle, DJI's UI keeps asking the media service for
 the last background clip, and the service decodes part of every stored clip each time. In analog that went on for the whole

@@ -20,6 +20,7 @@
 #include "../record.c"
 #include "../playback.c"
 #include "../see_through.c"
+#include "../view/quickkey.h"
 /* The UI's queue: what is posted runs when the test says so */
 static struct { void (*fn)(void *); void *arg; int refuses, posts; } ui;
 int stock_ui_post(void (*fn)(void *), void *arg)
@@ -505,7 +506,7 @@ int main(void)
         CHECK(rec_request() == REC_ASK_NONE, "once");
         put(g_rec, "off");
         CHECK(rec_request() == REC_ASK_STOP, "off: a stop");
-        const char *const bad[] = { "", "o", "ON", "on\n", "only", "offf", "toggle", "off and more than fits" };
+        const char *const bad[] = { "", "o", "ON", "on\n", "only", "offf", "toggle\n", "off and more than fits" };
         for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
             put(g_rec, bad[i]);
             CHECK(rec_request() == REC_ASK_NONE && access(g_rec, F_OK), "anything else: nothing, and the file is gone");
@@ -514,6 +515,16 @@ int main(void)
         CHECK(rec_request() == REC_ASK_NONE, "one that cannot be read: nothing");
         put(g_rec, "on");
         CHECK(rec_request() == REC_ASK_START, "and it is not in the way of the next");
+        put(g_rec, "toggle");
+        CHECK(rec_request() == REC_ASK_START, "Back pushed twice: a start");
+        F_SET(F.pending, now_ns(CLOCK_MONOTONIC)); put(g_rec, "toggle");
+        CHECK(rec_request() == REC_ASK_STOP, "a stop when one runs or is about to");
+        F_SET(F.pending, 0);
+        long long first = 0;
+        CHECK(!quickkey_twice(&first, 1000) && quickkey_twice(&first, 1400), "two pushes close together");
+        CHECK(!quickkey_twice(&first, 1500), "a third is a first again");
+        CHECK(!quickkey_twice(&first, 2500), "too far apart");
+        CHECK(!quickkey_twice(&first, 2400) && quickkey_twice(&first, 2600), "the clock went back: a first");
         rmdir(dir);
     }
 

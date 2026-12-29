@@ -482,7 +482,8 @@ static void no_signal(const char *status, char *out, size_t n)
  * left, in case it never does. */
 static int g_coming;
 
-/* Another mod's request file, consumed; anything but "on" and "off" asks nothing */
+/* The request file of another mod or of the picture (view/quickkey.c), consumed; anything but "on", "off" and "toggle" asks
+ * nothing */
 static int rec_request(void)
 {
     char v[8];
@@ -490,6 +491,7 @@ static int rec_request(void)
     if (rename(g_rec, g_rec_taken)) return REC_ASK_NONE;
     const long n = read_file(g_rec_taken, v, sizeof v);
     remove(g_rec_taken);        /* a directory too: it would stop the next one */
+    if (n == 6 && !memcmp(v, "toggle", 6)) return record_active() ? REC_ASK_STOP : REC_ASK_START;
     return n == 2 && !memcmp(v, "on", 2) ? REC_ASK_START : n == 3 && !memcmp(v, "off", 3) ? REC_ASK_STOP : REC_ASK_NONE;
 }
 
