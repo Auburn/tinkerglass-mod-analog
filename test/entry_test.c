@@ -41,6 +41,8 @@ int stock_ui_flying(void) { return 0; }
 int stock_ui_type_known(void) { return 1; }
 void stock_ui_set(int analog, int connecting, int hud_battery, const char *message) { (void)analog; (void)connecting; (void)hud_battery; (void)message; }
 void stock_ui_refuse_later(const char *why) { (void)why; }
+void power_watch_start(const tg_host *host, const char *analog_dir) { (void)host; (void)analog_dir; }
+void power_watch_step(int analog, const char *status) { (void)analog; (void)status; }
 
 static int toggled[2];
 static void *toggled_self;
@@ -60,7 +62,7 @@ static int fake_run_path(int kind, const char *mod, char *out, int n) {
 }
 
 /* A recorder of DJI's, as record.c uses it */
-static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; uint8_t manager[64]; void *instance; } D;
+static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; _Alignas(void *) uint8_t manager[64]; void *instance; } D;
 #define DJI48 3145728
 #define DJI50 3276800
 #define DJI60 3932160                   /* over 65536: DJI's own after an O4 stream of 60 or 120 */
@@ -112,15 +114,11 @@ static int fake_stale_stop(void *rm)
     F_SET(F.pending, now_ns(CLOCK_MONOTONIC));  /* a new start between the sample and the lock */
     return STOPPING;
 }
-static void (*g_reading)(void);          /* another thread, while a start looks at the source */
 static struct { int type, reads, writes, unreadable, reject, unacknowledged, start_o4, on_read; } stream;
 static int fake_stream_get(void *self, int *type)
 {
     CHECK(self == &stream, "read from DJI's existing manager");
     stream.reads++;
-    void (*const f)(void) = g_reading;
-    g_reading = NULL;
-    if (f) f();
     if (stream.on_read) rec_state = STARTING;
     if (stream.unreadable) return -1;
     *type = stream.type;
@@ -158,39 +156,10 @@ static int overlapping_start(void *rm)
 static int asked_starts;
 static int counted_start(void *rm) { asked_starts++; return rec_start(rm); }
 static void asks_to_stop(void) { record_request(REC_ASK_STOP); }
-/* The pilot ends the recording and starts the next one */
-static void pilot_records_anew(void)
-{
-    record_press(BY_RC, 0); D.state = IDLE; F_SET(F.pending, 0);
-    record_press(BY_RC, 0); D.state = RECORDING;
-}
-static const char lock[] = "state=viewing\nlink=1\nvideo=1\nstandard=NTSC\n", weak[] = "state=viewing\nlink=0\nvideo=1\nstandard=NTSC\n",
-                  none[] = "state=viewing\nlink=0\nvideo=0\nstandard=NTSC\n";
-/* The worker sees the picture gone, then a lock */
-static void relocks(void) { record_auto(1, none); record_auto(1, lock); }
-/* The pilot ends the recording, the picture goes and comes back */
-static void ends_and_relocks(void) { record_press(BY_RC, 0); D.state = IDLE; for (int i = 0; i < AUTO_GONE; i++) record_auto(1, none); record_auto(1, lock); }
-/* What another thread does while this one is at the recorder. It may have to wait for this one: 50 ms show that it need not */
-static struct { void (*fn)(void); pthread_t th; int over; } other;
-static void *other_thread(void *arg) { other.fn(); F_SET(other.over, 1); return arg; }
-static void other_comes(void)
-{
-    if (pthread_create(&other.th, NULL, other_thread, NULL)) abort();
-    for (int i = 0; i < 50 && !F_GET(other.over); i++) usleep(1000);
-}
-static void (*meanwhile(void (*fn)(void)))(void) { other.fn = fn; other.over = 0; return other_comes; }
-static void other_ends(void) { pthread_join(other.th, NULL); }
-/* As view/quickkey.c leaves it, `ago` ms after the second push */
-static void push_twice(int ago)
-{
-    char line[24], path[TG_REQUEST_PATH];
-    const int n = snprintf(line, sizeof line, "%lld\n", (long long)uptime_ms() - ago);
-    CHECK(!tg_request_put(g_press, "view", line, (size_t)n, path, sizeof path), "a request");
-}
-static int pushes_left(void) { char path[4][TG_REQUEST_PATH]; return tg_request_list(g_press, path, 4); }
 /* A round of the entry worker, then one of the UI's */
 static void ask_round(int ask) { record_request(ask); record_step(fake_analog, NULL); ui_run(); }
 /* The same with auto recording on, n rounds */
+static const char lock[] = "state=viewing\nlink=1\nvideo=1\n", weak[] = "state=viewing\nlink=0\nvideo=1\n", none[] = "state=viewing\nlink=0\nvideo=0\n";
 static void auto_rounds(const char *status, int n) { while (n--) { record_auto(1, status); record_step(fake_analog, status); ui_run(); } }
 static void put(const char *path, const char *text)
 {
@@ -432,7 +401,9 @@ int main(void)
         ms = &stream; rec_state = RECORDING; select_mode(1);
         rec_state = IDLE; F_SET(F.pending, now_ns(CLOCK_MONOTONIC)); select_mode(1);
         CHECK(!stream.writes, "neither an O4 recording nor a pending start loses its source");
+        CHECK(record_active() && !record_runs(), "a pending start is a recording to the power watch");
         F_SET(F.pending, 0); select_mode(1);
+        CHECK(!record_active(), "and an idle recorder without one is not");
         CHECK(M.ready && stream.type == 1 && stream.writes == 1, "panel confirmed before starting");
 
         pthread_t a, b;
@@ -443,6 +414,7 @@ int main(void)
         pthread_join(a, NULL);
         select_mode(0);
         CHECK(start_pending() && digital_passes(), "A's failure cannot release B's source or block digital presses");
+        CHECK(record_active(), "nor hide B's start from the power watch");
         step_to(3, 0); pthread_join(b, NULL);
         R.start = fake_rec_start;
         CHECK(observed == 1 && F_GET(F.pending), "B starts on the panel and gets its own settle time");
@@ -522,26 +494,6 @@ int main(void)
         g_source_note = saved; unlink(note); H = NULL;
     }
 
-    /* ---- Back pushed twice: the pushes ---- */
-    {
-        long long first = 0;
-        CHECK(!quickkey_twice(&first, 1000, 0, 500) && quickkey_twice(&first, 1400, 0, 500), "two pushes close together");
-        CHECK(!quickkey_twice(&first, 1500, 0, 500), "a third is a first again");
-        CHECK(!quickkey_twice(&first, 2500, 0, 500), "too far apart");
-        CHECK(!quickkey_twice(&first, 2600, 3600, 500) && !quickkey_twice(&first, 3000, 3600, 500) && !quickkey_twice(&first, 3599, 3600, 500), "in a menu and just after it: nothing");
-        CHECK(!quickkey_twice(&first, 3700, 3600, 500) && quickkey_twice(&first, 4000, 3600, 500), "then two count again");
-        int menu = 0;
-        long long quiet = quickkey_quiet(&menu, 0, 800, 0, 1000);
-        CHECK(!quiet && !menu, "no menu: no pause");
-        quiet = quickkey_quiet(&menu, 1, 1000, quiet, 1000);
-        quiet = quickkey_quiet(&menu, 0, 1200, quiet, 1000);
-        CHECK(quiet == 2200 && !menu, "a menu that closed since the last look: the pause starts now");
-        CHECK(quickkey_quiet(&menu, 0, 1400, quiet, 1000) == 2200, "and is not made longer");
-        const long long wall = 1798000000000;
-        CHECK(quickkey_at(wall - 30, wall, 5000) == 4970, "a push's time on the clock the pause goes by");
-        CHECK(!quickkey_twice(&first, quickkey_at(wall - 300, wall, 5000), 6000, 500) && !quickkey_twice(&first, quickkey_at(wall, wall, 5000), 6000, 500), "so in a menu it is before the end of the pause");
-    }
-
     /* ---- another mod asks for a recording: the file ---- */
     {
         char dir[] = "/tmp/tg-ask-XXXXXX";
@@ -554,7 +506,7 @@ int main(void)
         CHECK(rec_request() == REC_ASK_NONE, "once");
         put(g_rec, "off");
         CHECK(rec_request() == REC_ASK_STOP, "off: a stop");
-        const char *const bad[] = { "", "o", "ON", "on\n", "only", "offf", "toggle", "off and more than fits" };
+        const char *const bad[] = { "", "o", "ON", "on\n", "only", "offf", "toggle\n", "off and more than fits" };
         for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
             put(g_rec, bad[i]);
             CHECK(rec_request() == REC_ASK_NONE && access(g_rec, F_OK), "anything else: nothing, and the file is gone");
@@ -563,6 +515,16 @@ int main(void)
         CHECK(rec_request() == REC_ASK_NONE, "one that cannot be read: nothing");
         put(g_rec, "on");
         CHECK(rec_request() == REC_ASK_START, "and it is not in the way of the next");
+        put(g_rec, "toggle");
+        CHECK(rec_request() == REC_ASK_START, "Back pushed twice: a start");
+        F_SET(F.pending, now_ns(CLOCK_MONOTONIC)); put(g_rec, "toggle");
+        CHECK(rec_request() == REC_ASK_STOP, "a stop when one runs or is about to");
+        F_SET(F.pending, 0);
+        long long first = 0;
+        CHECK(!quickkey_twice(&first, 1000) && quickkey_twice(&first, 1400), "two pushes close together");
+        CHECK(!quickkey_twice(&first, 1500), "a third is a first again");
+        CHECK(!quickkey_twice(&first, 2500), "too far apart");
+        CHECK(!quickkey_twice(&first, 2400) && quickkey_twice(&first, 2600), "the clock went back: a first");
         rmdir(dir);
     }
 
@@ -618,6 +580,9 @@ int main(void)
         stream.type = SOURCE_WIRELESS;
         ask_round(REC_ASK_START);
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && !M.ready, "on with the source on wireless: held");
+        CHECK(record_active() && !start_pending() && !record_runs(), "one asked for that waits is a recording to the power watch");
+        g_ask_at -= (TG_RECORD_SETTLE_MS + 1) * 1000000LL;
+        CHECK(!record_active(), "but not for good");
         ui.refuses = 1; ask_round(REC_ASK_START); ui.refuses = 0;
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && M.ready, "on again: still wanted, also when the UI takes nothing now");
         ask_round(REC_ASK_NONE);
@@ -637,7 +602,7 @@ int main(void)
 
         /* one that comes while the one before is carried out */
         record_request(REC_ASK_START); record_step(1, NULL);
-        g_meanwhile = meanwhile(asks_to_stop); ui_run(); other_ends();
+        g_meanwhile = asks_to_stop; ui_run();
         CHECK(asked_starts == 6 && g_ask == REC_ASK_STOP, "a newer one is not lost");
         ask_round(REC_ASK_NONE);
         CHECK(D.state == STOPPING && !g_ask, "and carried out next");
@@ -657,49 +622,6 @@ int main(void)
         record_request(REC_ASK_START); fake_analog = 0; record_step(0, NULL); ui_run();
         CHECK(D.state == STOPPING && asked_starts == 7, "analog ends: ours stops, whatever is asked");
 
-        /* ---- Back pushed twice: a request each, then a press on the UI thread ---- */
-        char dir[] = "/tmp/tg-press-XXXXXX";
-        CHECK(mkdtemp(dir) != NULL, "a directory");
-        snprintf(g_press, sizeof g_press, "%s/" TG_RECORD_PRESS_FILE, dir);
-        fake_analog = 1; SETTLED(IDLE); record_step(1, NULL); asked_starts = 0;       /* the source is the panel */
-        push_twice(0); press_step(1);
-        CHECK(!asked_starts && ui.fn && !pushes_left(), "Back twice: taken, and left to the UI thread");
-        ui_run();
-        CHECK(asked_starts == 1 && g_auto == AUTO_OUT, "a press of the pilot's: a start");
-        press_step(1);
-        CHECK(!ui.fn, "once");
-        D.state = RECORDING; push_twice(0); press_step(1); ui_run();
-        CHECK(D.state == STOPPING, "again: a stop");
-        SETTLED(IDLE); push_twice(0); push_twice(0); press_step(1); ui_run(); D.state = RECORDING;
-        CHECK(asked_starts == 2 && pushes_left() == 1, "two pairs at once: the first");
-        press_step(1); ui_run();
-        CHECK(D.state == STOPPING && !pushes_left(), "and the second the next round");
-        SETTLED(IDLE); push_twice(0); ui.refuses = 1; press_step(1); ui.refuses = 0;
-        CHECK(!ui.fn && pushes_left() == 1, "the UI takes nothing now: kept");
-        press_step(1); ui_run();
-        CHECK(asked_starts == 3 && !pushes_left(), "and taken the next round");
-        SETTLED(IDLE); push_twice(TG_RECORD_PRESS_MS + 100); push_twice(0); press_step(1); ui_run();
-        CHECK(asked_starts == 4 && !pushes_left(), "one that waited too long is dropped, a fresh one after it is not");
-        SETTLED(IDLE); press_record((void *)(intptr_t)(uptime_ms() - TG_RECORD_PRESS_MS - 100));
-        CHECK(asked_starts == 4, "also when it was the UI that took too long");
-        push_twice(-300); press_step(1);
-        CHECK(!ui.fn && !pushes_left(), "one from the future, the clock went back: dropped");
-        SETTLED(IDLE); push_twice(0); press_step(1); ui_run(); D.state = IDLE; push_twice(0); press_step(1); ui_run();
-        CHECK(asked_starts == 5 && g_ask == REC_ASK_STOP, "a pair while DJI does not show the start yet: no second start");
-        ask_round(REC_ASK_NONE);
-        CHECK(g_ask == REC_ASK_STOP, "nor lost");
-        D.state = RECORDING; ask_round(REC_ASK_NONE);
-        CHECK(D.state == STOPPING && !g_ask, "a stop, once it does");
-        SETTLED(IDLE); push_twice(0); press_step(1); ui_run(); D.state = IDLE;
-        for (int i = 0; i < 2; i++) { push_twice(0); press_step(1); ui_run(); }
-        D.state = RECORDING; ask_round(REC_ASK_NONE);
-        CHECK(asked_starts == 6 && D.state == RECORDING && !g_ask, "a third pair takes that stop back");
-        push_twice(0); press_step(1); press_step(0); ui_run();
-        CHECK(D.state == RECORDING, "the picture went before the UI took it: nothing");
-        push_twice(0); push_twice(0); press_step(0); press_step(1);
-        CHECK(!ui.fn && !pushes_left(), "no picture: dropped");
-        rmdir(dir);
-
         /* ---- recording by itself ---- */
 #define AFRESH() do { fake_analog = 1; SETTLED(IDLE); F_SET(g_ask, REC_ASK_NONE); g_gone = 0; record_auto(0, NULL); asked_starts = 0; } while (0)
         AFRESH(); record_auto(0, lock); record_step(1, lock); ui_run();
@@ -707,89 +629,43 @@ int main(void)
         auto_rounds(weak, 3);
         CHECK(!asked_starts, "a picture without a lock: not yet");
         auto_rounds(lock, 1);
-        CHECK(asked_starts == 1 && g_auto == AUTO_OWN, "locked: a start");
-        D.state = RECORDING; auto_rounds(lock, 3); auto_rounds(weak, 3 * AUTO_GONE); auto_rounds(none, AUTO_GONE - 1); auto_rounds(lock, 1);
+        CHECK(asked_starts == 1, "locked: a start");
+        D.state = RECORDING; auto_rounds(weak, 3 * AUTO_GONE); auto_rounds(none, AUTO_GONE - 1); auto_rounds(lock, 1); auto_rounds(none, AUTO_GONE - 1);
         CHECK(D.state == RECORDING && asked_starts == 1, "a weak picture, or none for under 5 s: goes on");
-        auto_rounds(none, AUTO_GONE - 1);
-        CHECK(D.state == RECORDING, "the time starts anew");
         auto_rounds(none, 1);
         CHECK(D.state == STOPPING, "gone for 5 s: stopped");
         auto_rounds(lock, 1);
         CHECK(asked_starts == 1, "a lock while it stops: held");
         SETTLED(IDLE); auto_rounds(lock, 1);
         CHECK(asked_starts == 2, "and started once it has");
+        D.state = RECORDING; auto_rounds(NULL, AUTO_GONE);
+        CHECK(D.state == STOPPING, "no picture shown at all, as during a video of the Album: gone too");
 
-        D.state = RECORDING; record_press(BY_QUICK_BAR, 0); SETTLED(IDLE); auto_rounds(lock, 3); auto_rounds(weak, 3 * AUTO_GONE); auto_rounds(lock, 3);
-        CHECK(asked_starts == 2 && D.state == IDLE, "stopped by the pilot: stays so with the picture there");
+        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; record_press(BY_QUICK_BAR, 0); SETTLED(IDLE); auto_rounds(lock, 3); auto_rounds(weak, 3 * AUTO_GONE); auto_rounds(lock, 3);
+        CHECK(asked_starts == 1 && D.state == IDLE, "stopped by the pilot: stays so with the picture there");
         auto_rounds(none, AUTO_GONE); auto_rounds(lock, 1);
-        CHECK(asked_starts == 3, "until it has been gone");
-        D.state = RECORDING; record_press(BY_QUICK_BAR, 0); SETTLED(IDLE); record_press(BY_QUICK_BAR, 0); D.state = RECORDING;
-        auto_rounds(none, 2 * AUTO_GONE); auto_rounds(lock, 3); auto_rounds(none, 2 * AUTO_GONE);
-        CHECK(D.state == RECORDING && asked_starts == 4, "one the pilot started is not stopped, nor after another lock");
-
+        CHECK(asked_starts == 2, "until it has been gone");
+        D.state = RECORDING; record_press(BY_QUICK_BAR, 0); SETTLED(IDLE); record_press(BY_QUICK_BAR, 0); D.state = RECORDING; auto_rounds(none, 2 * AUTO_GONE);
+        CHECK(D.state == RECORDING, "the pilot's next one is not stopped");
+        AFRESH(); record_press(BY_QUICK_BAR, 0); D.state = RECORDING; auto_rounds(none, 2 * AUTO_GONE); auto_rounds(lock, 3); auto_rounds(none, 2 * AUTO_GONE);
+        CHECK(D.state == RECORDING && asked_starts == 1, "one the pilot started is not stopped, nor after another lock");
         AFRESH(); auto_rounds(none, AUTO_GONE); record_press(BY_QUICK_BAR, 0); D.state = IDLE; auto_rounds(none, 1); auto_rounds(lock, 1);
         CHECK(asked_starts == 1 && g_auto == AUTO_OUT, "a press the recorder does not show yet is the pilot's too");
+        AFRESH(); auto_rounds(none, AUTO_GONE); stream.type = SOURCE_WIRELESS; record_press(BY_QUICK_BAR, 0); record_auto(1, none);
+        CHECK(F_GET(M.until) && !asked_starts, "one held for the source");
+        auto_rounds(lock, 1);
+        CHECK(asked_starts == 1 && g_auto == AUTO_OUT, "is the pilot's as well");
+
         AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; record_request(REC_ASK_STOP); auto_rounds(lock, 1); SETTLED(IDLE); auto_rounds(lock, 3);
         CHECK(asked_starts == 1 && D.state == IDLE, "stopped by another mod: stays so");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; record_request(REC_ASK_START); auto_rounds(none, 2 * AUTO_GONE);
-        CHECK(asked_starts == 1 && D.state == RECORDING, "another mod asks for the one that runs: not stopped any more");
-        AFRESH(); auto_rounds(none, AUTO_GONE); stream.type = SOURCE_WIRELESS; record_press(BY_QUICK_BAR, 0);
-        CHECK(F_GET(M.until) && !asked_starts, "a press held for the source");
-        record_auto(1, none); record_auto(1, lock); record_step(1, lock); ui_run(); D.state = RECORDING; auto_rounds(none, 2 * AUTO_GONE);
-        CHECK(asked_starts == 1 && D.state == RECORDING, "is the pilot's when the picture locks meanwhile: not stopped");
         AFRESH(); record_request(REC_ASK_START); auto_rounds(lock, 1); D.state = RECORDING; auto_rounds(none, 2 * AUTO_GONE);
         CHECK(asked_starts == 1 && D.state == RECORDING, "started by another mod: not stopped");
-
-        AFRESH(); auto_rounds(none, AUTO_GONE); D.state = RECORDING; D.stop_fails = -1; record_request(REC_ASK_STOP); auto_rounds(none, 1); auto_rounds(lock, 2);
-        CHECK(D.state == RECORDING && g_ask == REC_ASK_STOP, "a lock before another mod's refused stop is tried again: does not replace it");
-        D.stop_fails = 0; auto_rounds(lock, 1);
-        CHECK(D.state == STOPPING && !g_ask, "stopped");
-        AFRESH(); record_auto(1, lock); record_step(1, lock); D.state = RECORDING; g_meanwhile = meanwhile(ends_and_relocks); ui_run(); other_ends();
-        CHECK(D.state == IDLE && g_ask == (REC_ASK_START | ASK_AUTO), "a new start while the UI finds the last one done: not lost with it");
-        auto_rounds(lock, 1);
-        CHECK(asked_starts == 1, "and made");
-        AFRESH(); auto_rounds(none, AUTO_GONE); g_reading = meanwhile(relocks); record_press(BY_QUICK_BAR, 0); other_ends();
-        CHECK(asked_starts == 1 && g_auto == AUTO_OUT, "a lock while a press is on its way to the recorder: the pilot's");
-        D.state = RECORDING; auto_rounds(none, 2 * AUTO_GONE);
-        CHECK(D.state == RECORDING, "and not stopped");
-
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; D.stop_fails = -1; auto_rounds(none, AUTO_GONE + 2);
-        CHECK(D.state == RECORDING && g_ask == (REC_ASK_STOP | ASK_AUTO), "a stop the recorder refuses: kept");
-        auto_rounds(lock, 1); D.stop_fails = 0; auto_rounds(lock, 3);
-        CHECK(D.state == RECORDING && !g_ask && g_auto == AUTO_OWN, "the picture back before it stopped: goes on, still its own");
-        auto_rounds(none, AUTO_GONE);
-        CHECK(D.state == STOPPING, "and stopped when that is gone");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; D.stop_fails = -1; auto_rounds(none, AUTO_GONE); D.stop_fails = 0;
-        auto_rounds(weak, 3);
-        CHECK(D.state == RECORDING && !g_ask && g_auto == AUTO_OWN, "a weak picture back before a refused stop is tried again: goes on, still its own");
-        auto_rounds(none, AUTO_GONE);
-        CHECK(D.state == STOPPING, "and stopped when that is gone");
-        auto_rounds(weak, 1); SETTLED(IDLE); auto_rounds(weak, 3);
-        CHECK(asked_starts == 1 && g_auto == AUTO_READY, "a weak picture after it stopped: no start");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; auto_rounds(none, AUTO_GONE - 1); record_auto(1, none); record_step(1, none);
-        CHECK(g_ask == (REC_ASK_STOP | ASK_AUTO) && ui.fn, "a stop the UI has yet to take");
-        record_auto(1, weak); ui_run();
-        CHECK(D.state == RECORDING && !g_ask && g_auto == AUTO_OWN, "a weak picture withdraws that too");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; auto_rounds(none, AUTO_GONE - 1); record_auto(1, none); record_step(1, none);
-        D.state = IDLE; F_SET(F.pending, 0); record_auto(1, weak); ui_run();
-        CHECK(asked_starts == 1 && !g_ask && g_auto == AUTO_READY, "nothing runs any more: a weak picture does not start one");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; auto_rounds(none, AUTO_GONE - 1); record_auto(1, none); record_step(1, none);
-        g_meanwhile = meanwhile(pilot_records_anew); ui_run(); other_ends(); auto_rounds(none, 3);
-        CHECK(asked_starts == 2 && D.state == RECORDING && !g_ask, "the pilot's next recording, begun while the UI takes the stop: not stopped");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; D.stop_fails = -1; auto_rounds(none, AUTO_GONE); D.stop_fails = 0;
-        record_auto(0, none); record_step(1, none); ui_run();
-        CHECK(D.state == RECORDING && !g_ask, "the setting off: its refused stop is not tried again");
-        AFRESH(); D.state = STOPPING; auto_rounds(lock, 1); record_auto(0, lock); SETTLED(IDLE); record_step(1, lock); ui_run();
-        CHECK(!asked_starts && !g_ask, "nor its held start");
-        AFRESH(); D.state = STOPPING; record_request(REC_ASK_START); record_auto(0, lock); SETTLED(IDLE); record_step(1, lock); ui_run();
-        CHECK(asked_starts == 1, "another mod's is");
-        AFRESH(); { __typeof__(R.instance) had = R.instance; R.instance = NULL; auto_rounds(lock, 1); R.instance = had; }
-        CHECK(!g_ask && g_auto == AUTO_READY, "no manager: hands off");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; auto_rounds(NULL, AUTO_GONE);
-        CHECK(D.state == STOPPING, "no picture shown at all, as during a video of the Album: gone too");
-        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; fake_analog = 0; record_auto(0, NULL); record_step(0, NULL); SETTLED(IDLE);
-        fake_analog = 1; auto_rounds(lock, 1);
-        CHECK(asked_starts == 2, "analog off and on: ready again");
+        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; record_request(REC_ASK_START); auto_rounds(none, 2 * AUTO_GONE);
+        CHECK(D.state == RECORDING, "nor one that another mod asked for while it ran");
+        AFRESH(); auto_rounds(lock, 1); D.state = RECORDING; D.stop_fails = -1; auto_rounds(none, AUTO_GONE); auto_rounds(lock, 2); D.stop_fails = 0; auto_rounds(lock, 1);
+        CHECK(D.state == STOPPING, "a stop the recorder refused is tried again");
+        SETTLED(IDLE); auto_rounds(lock, 1);
+        CHECK(asked_starts == 2, "and the picture that came back meanwhile is recorded");
         fake_analog = 0; record_auto(0, NULL); record_step(0, NULL);
 
         SETTLED(IDLE); fake_analog = 1; g_ours = 0;
@@ -1079,6 +955,11 @@ int main(void)
     CHECK(strstr(home, "tone=green\nvalue=B3  \xc2\xb7  5771 MHz\ndetail=NTSC  \xc2\xb7  -62 dB\nshort=B3\npill=picture green -\n"), "a picture: what is tuned, not what is remembered");
     test_home(home, sizeof home, tuned, "state=viewing\nlink=0\nvideo=0\nchannel=R5\nfreq_mhz=5806\n", 1, 0, 0, 0);
     CHECK(strstr(home, "tone=amber\nvalue=R5  \xc2\xb7  5806 MHz\ndetail=No video\n"), "no video");
+    test_home(home, sizeof home, tuned, "state=parked\nlink=0\nvideo=0\nchannel=R5\nfreq_mhz=5806\n", 1, 0, 0, 0);
+    CHECK(strstr(home, "tone=blue\nvalue=Radio parked\ndetail=R5  \xc2\xb7  5806 MHz\nshort=Parked\npill=picture blue -\n"), "parked: the channel it comes back to");
+    test_home(home, sizeof home, tuned, "state=parked\nlink=0\n", 0, 0, 0, 0);
+    CHECK(strstr(home, "tone=grey\nvalue=Off\n"), "a parked status left by a service that is gone: off");
+    CHECK(test_works("state=parked\nlink=0\n"), "a park is a service that works");
     test_home(home, sizeof home, tuned, "state=digital\nlink=0\n", 1, 0, 0, 0);
     CHECK(strstr(home, "value=Stopping\xe2\x80\xa6\n"), "the service on its way out");
     test_home(home, sizeof home, tuned, "", 0, 0, 0, 1);

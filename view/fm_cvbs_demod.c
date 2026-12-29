@@ -2475,6 +2475,14 @@ static int h_relock(fm_cvbs_demod_t *d)
     } else {
         d->line_start = d->edge_t;
     }
+    if (d->h_lines < 32) {
+        /* A lock that ran out of its window at once had the other standard's line period. The three pulses that make the
+         * next lock move p_est less than half the way from one standard to the other, so p_clamp() would pick the same
+         * standard again, for ever (a PAL camera stuck on NTSC's period, #57). Halving std_hold lets the next lock cross
+         * over, and once it has run out the period starts from midway between the two. */
+        d->std_hold /= 2;
+        if (d->std_hold == 0) d->p_est = 0.5f * ((float)d->sample_rate_hz / 15734.2657f + (float)d->sample_rate_hz / 15625.0f);
+    }
     h_unlock(d);
 #if CVBS_BURST_REF
     burst_ref_break(d, 1);
