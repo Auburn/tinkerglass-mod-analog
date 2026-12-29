@@ -61,7 +61,7 @@ static int fake_run_path(int kind, const char *mod, char *out, int n) {
 }
 
 /* A recorder of DJI's, as record.c uses it */
-static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; uint8_t manager[64]; void *instance; } D;
+static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; _Alignas(void *) uint8_t manager[64]; void *instance; } D;
 #define DJI48 3145728
 #define DJI50 3276800
 #define DJI60 3932160                   /* over 65536: DJI's own after an O4 stream of 60 or 120 */
