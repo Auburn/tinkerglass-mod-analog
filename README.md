@@ -328,10 +328,9 @@ before the UI started or while analog is off is dropped, and any other content i
 [ELRS Backpack](https://github.com/FLORIANSV35/tinkerglass-mod-backpack) mod records from the radio this way.
 
 **Recording by itself.** With `auto_rec` a recording starts when the picture locks and stops once there has been none for 5 s; a
-weak picture without a lock is still one. A press of Record, or another mod's request, comes first: a recording stopped that way
-stays stopped until the picture has been gone for 5 s, and one started that way is not stopped. A video played from the
-Album, or the channel list, open for more than 5 s counts as no picture. A start the recorder refuses is not tried again until the
-picture has been gone; turning the setting off does not stop a recording that runs. Tried on Goggles 3, not on the N3.
+weak picture without a lock is still one, a video played from the Album or the open channel list is none. A press of Record or
+another mod's request comes first: what was stopped that way stays stopped until the picture has been gone for 5 s, and what
+was started that way is not stopped. Turning the setting off does not stop a recording that runs. Tried on Goggles 3, not on the N3.
 
 **A question of DJI's, asked once.** While O4's background recorder is idle, DJI's UI keeps asking the media service for
 the last background clip, and the service decodes part of every stored clip each time. In analog that went on for the whole
