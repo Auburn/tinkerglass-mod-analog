@@ -71,7 +71,7 @@ void settings_read(const char *path, analog_settings_t *s) {
     fclose(f);
 }
 
-void settings_apply(const analog_settings_t *s, int *despike, int *steady, int *calm, int *lowpass, int *follow, int *flywheel, int *hold) {
+void settings_apply(const analog_settings_t *s, int *despike, int *steady, int *calm, int *lowpass, int *follow, int *flywheel, int *hold, int *grain) {
     *despike = s->click_filter;
     *steady = s->steady_black;
     *flywheel = s->flywheel;
@@ -79,4 +79,5 @@ void settings_apply(const analog_settings_t *s, int *despike, int *steady, int *
     __atomic_store_n(lowpass, s->channel_filter, __ATOMIC_RELAXED);
     __atomic_store_n(follow, s->weak_recovery, __ATOMIC_RELAXED);
     __atomic_store_n(calm, s->temporal, __ATOMIC_RELAXED);
+    __atomic_store_n(grain, s->grain, __ATOMIC_RELAXED);
 }

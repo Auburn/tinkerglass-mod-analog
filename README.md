@@ -372,17 +372,17 @@ three times (2026-12-23, [FOLLOW.md](FOLLOW.md)); colour was not measured there.
 **Grain, within each field.** `temporal_filter` mixes only what stands still, and some 60 % of the grain is left there too.
 `grain_filter` ([view/grain.c](view/grain.c)) looks at one field: a stretch of a line goes halfway to the line above where the two
 differ by no more than noise, and then halfway to its own low-pass where what it has over that is no more than noise.
-Edges, branches and letters differ by more and stay. What counts as noise follows the sync tips: with less than one luma code
-of it there the picture is the same to the byte (for some 20 lines after a long burst it may not be). Colour is left to the filters
-above. Offline, 2026-12-29: two scenes of a flight with the receiver's own noise added, each against the same scene clean, off → on;
-the last two columns are the fades of real flights put on them:
+Edges, branches and letters differ by more and stay. What counts as noise comes from `temporal_filter`'s code, which measures it on
+the sync tips: with less than one luma code of it there the picture is the same to the byte, also right after a burst. Colour is
+left to the filters above. Offline, 2026-12-29: two scenes of a flight with the receiver's own noise added, each against the
+same scene clean, off → on; the last two columns are the fades of real flights put on them:
 
 | C/N in 10 MHz, dB | 28 | 22 | 16 | 10 | fades | fades, `weak_recovery` on |
 |---|---|---|---|---|---|---|
-| Likeness, still scene (SSIM x 100) | 99.0 → 99.4 | 96.9 → 98.5 | 92.9 → 96.6 | 84.1 → 90.4 | 74.3 → 77.8 | 78.0 → 82.2 |
-| Likeness, moving scene | 98.9 → 98.4 | 97.3 → 97.3 | 93.3 → 94.9 | 85.9 → 90.1 | 67.6 → 71.4 | 71.1 → 75.3 |
-| Grain in level parts, codes rms | 2.8 → 1.6 | 4.2 → 2.2 | 6.1 → 2.9 | 7.0 → 3.2 | 8.7 → 4.6 | 7.3 → 3.9 |
-| Contrast left of thin OSD strokes, % | 99.8 → 99.8 | 99.4 → 99.4 | 95.2 → 95.2 | 81.1 → 80.6 | 70.7 → 67.6 | 70.8 → 68.3 |
+| Likeness, still scene (SSIM x 100) | 99.0 → 99.4 | 96.9 → 98.5 | 92.9 → 96.6 | 84.1 → 90.5 | 74.3 → 77.9 | 78.0 → 82.2 |
+| Likeness, moving scene | 98.9 → 98.3 | 97.3 → 97.3 | 93.3 → 94.9 | 85.9 → 90.0 | 67.6 → 71.4 | 71.1 → 75.3 |
+| Grain in level parts, codes rms | 2.8 → 1.5 | 4.2 → 2.1 | 6.1 → 2.8 | 7.0 → 3.1 | 8.7 → 4.5 | 7.3 → 3.8 |
+| Contrast left of thin OSD strokes, % | 99.7 → 99.7 | 99.4 → 99.4 | 95.2 → 95.2 | 81.1 → 80.2 | 70.7 → 67.4 | 70.8 → 67.9 |
 
 The price: fainter strokes in a deep fade, and the finest texture of a moving picture, which at 28 dB costs more than the grain
 did. The signals came from another receiver (two antennas, combined), not from goggles. NTSC; PAL was only looked at, on six

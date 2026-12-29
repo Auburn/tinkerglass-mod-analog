@@ -9,14 +9,15 @@
 #define CELLS (FIELD_W / 4)     /* it decides for 4 pixels at a time */
 _Static_assert(FIELD_W % 32 == 0, "whole vectors");
 #define HALF 63                 /* of 128: the most a pixel moves. Not 64: every odd difference was rounded up then, and the picture 0.4 codes brighter */
-/* tip_noise in 1/256: under FROM (one luma code) the picture is left as it is, from FULL on the filter is all in */
-#define FROM 1024
-#define FULL 1440
+/* The noise as field_calm leaves it in f->tip (luma codes x4): up to FROM the picture is left as it is, from FULL on the filter
+ * is all in */
+#define FROM 4
+#define FULL 6
 /* The brightness's fine noise is 1.4 x the tip's behind field_calm and 2.3 x without it (measured on a still scene with
- * the receiver's noise added, C/N 10 to 28 dB). 1.6 x its square over 12 pixels is tip^2 (in FROM's units) over this: */
-#define NOISE_CALM 27866
-#define NOISE_BARE 10324
-_Static_assert(FULL * FULL / NOISE_CALM > HALF, "k of shares() fits 16 bits");
+ * the receiver's noise added, C/N 10 to 28 dB). 1.6 x its square over 12 pixels is this x f->tip^2 / 8: */
+#define NOISE_CALM 19
+#define NOISE_BARE 51
+_Static_assert(FULL * FULL * NOISE_CALM / 8 > HALF, "k of shares() fits 16 bits");
 
 int g_grain;
 
@@ -106,17 +107,14 @@ static void soften(const uint8_t *y, uint8_t *out)
 void field_grain(grain_t *g, field_t *f, int line0, int line1)
 {
     const int on = __atomic_load_n(&g_grain, __ATOMIC_RELAXED);
-    const unsigned per = __atomic_load_n(&g_calm, __ATOMIC_RELAXED) ? NOISE_CALM : NOISE_BARE;
+    const int per = __atomic_load_n(&g_calm, __ATOMIC_RELAXED) ? NOISE_CALM : NOISE_BARE;
     if (line0 == 0 || !on) g->above = 0;
     if (!on) return;
     uint8_t *y = g->y + GRAIN_EDGE, soft[FIELD_W], share[CELLS];
     for (int l = line0; l < line1; l++) {
-        /* capped: a burst over a few lines, which field_calm has replaced, hardly counts as the picture's noise */
-        const int tip = f->tip[l] * 256, cap = 2 * g->noise + FROM;
-        g->noise += ((tip < cap ? tip : cap) - g->noise) >> 5;
-        const int over = g->noise - FROM, most = over >= FULL - FROM ? HALF : over * HALF / (FULL - FROM);
+        const int tip = f->tip[l], most = tip >= FULL ? HALF : (tip - FROM) * HALF / (FULL - FROM);
         if (most <= 0) { g->above = 0; continue; }
-        int whole = (int)((unsigned)g->noise * (unsigned)g->noise / per);
+        int whole = tip * tip * per / 8;
         whole = whole > 32767 ? 32767 : whole;
         if (g->above) {
             shares(f->y[l], y, whole, most, share);

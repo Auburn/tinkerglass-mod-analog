@@ -4,7 +4,7 @@
  *
  * A stretch of a line goes halfway to the line above where the two differ by no more than noise, and then halfway to its
  * own low-pass where what it has over that is no more than noise. An edge, a letter or a branch differs by more
- * and stays as it is. How much is noise comes from the sync tips (tip_noise). No later line is needed: no delay. */
+ * and stays as it is. How much is noise comes from field_calm (f->tip). No later line is needed: no delay. */
 #ifndef ANALOG_GRAIN_H
 #define ANALOG_GRAIN_H
 #include "picture.h"
@@ -12,7 +12,6 @@
 #define GRAIN_EDGE 16           /* room either side of a line, for the low-pass and for whole vectors */
 
 typedef struct {
-    int noise;                          /* tip_noise over some 32 lines, in 1/256 */
     int above;                          /* y holds the line above */
     uint8_t y[GRAIN_EDGE + FIELD_W + GRAIN_EDGE];       /* the last line, after its step towards the one above it */
 } grain_t;
