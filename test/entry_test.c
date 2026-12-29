@@ -40,6 +40,8 @@ int stock_ui_flying(void) { return 0; }
 int stock_ui_type_known(void) { return 1; }
 void stock_ui_set(int analog, int connecting, int hud_battery, const char *message) { (void)analog; (void)connecting; (void)hud_battery; (void)message; }
 void stock_ui_refuse_later(const char *why) { (void)why; }
+void power_watch_start(const tg_host *host, const char *analog_dir) { (void)host; (void)analog_dir; }
+void power_watch_step(int analog, const char *status) { (void)analog; (void)status; }
 
 static int toggled[2];
 static void *toggled_self;
@@ -59,7 +61,7 @@ static int fake_run_path(int kind, const char *mod, char *out, int n) {
 }
 
 /* A recorder of DJI's, as record.c uses it */
-static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; uint8_t manager[64]; void *instance; } D;
+static struct { int state, start_slow, start_fails, stop_fails, set_fails, full, full_result, gives_back, full_at_start; uint32_t num, den; _Alignas(void *) uint8_t manager[64]; void *instance; } D;
 #define DJI48 3145728
 #define DJI50 3276800
 #define DJI60 3932160                   /* over 65536: DJI's own after an O4 stream of 60 or 120 */
@@ -423,7 +425,9 @@ int main(void)
         ms = &stream; rec_state = RECORDING; select_mode(1);
         rec_state = IDLE; F_SET(F.pending, now_ns(CLOCK_MONOTONIC)); select_mode(1);
         CHECK(!stream.writes, "neither an O4 recording nor a pending start loses its source");
+        CHECK(record_active() && !record_runs(), "a pending start is a recording to the power watch");
         F_SET(F.pending, 0); select_mode(1);
+        CHECK(!record_active(), "and an idle recorder without one is not");
         CHECK(M.ready && stream.type == 1 && stream.writes == 1, "panel confirmed before starting");
 
         pthread_t a, b;
@@ -434,6 +438,7 @@ int main(void)
         pthread_join(a, NULL);
         select_mode(0);
         CHECK(start_pending() && digital_passes(), "A's failure cannot release B's source or block digital presses");
+        CHECK(record_active(), "nor hide B's start from the power watch");
         step_to(3, 0); pthread_join(b, NULL);
         R.start = fake_rec_start;
         CHECK(observed == 1 && F_GET(F.pending), "B starts on the panel and gets its own settle time");
@@ -589,6 +594,9 @@ int main(void)
         stream.type = SOURCE_WIRELESS;
         ask_round(REC_ASK_START);
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && !M.ready, "on with the source on wireless: held");
+        CHECK(record_active() && !start_pending() && !record_runs(), "one asked for that waits is a recording to the power watch");
+        g_ask_at -= (TG_RECORD_SETTLE_MS + 1) * 1000000LL;
+        CHECK(!record_active(), "but not for good");
         ui.refuses = 1; ask_round(REC_ASK_START); ui.refuses = 0;
         CHECK(asked_starts == 3 && g_ask == REC_ASK_START && M.ready, "on again: still wanted, also when the UI takes nothing now");
         ask_round(REC_ASK_NONE);
@@ -1007,6 +1015,11 @@ int main(void)
     CHECK(strstr(home, "tone=green\nvalue=B3  \xc2\xb7  5771 MHz\ndetail=NTSC  \xc2\xb7  -62 dB\nshort=B3\npill=picture green -\n"), "a picture: what is tuned, not what is remembered");
     test_home(home, sizeof home, tuned, "state=viewing\nlink=0\nvideo=0\nchannel=R5\nfreq_mhz=5806\n", 1, 0, 0, 0);
     CHECK(strstr(home, "tone=amber\nvalue=R5  \xc2\xb7  5806 MHz\ndetail=No video\n"), "no video");
+    test_home(home, sizeof home, tuned, "state=parked\nlink=0\nvideo=0\nchannel=R5\nfreq_mhz=5806\n", 1, 0, 0, 0);
+    CHECK(strstr(home, "tone=blue\nvalue=Radio parked\ndetail=R5  \xc2\xb7  5806 MHz\nshort=Parked\npill=picture blue -\n"), "parked: the channel it comes back to");
+    test_home(home, sizeof home, tuned, "state=parked\nlink=0\n", 0, 0, 0, 0);
+    CHECK(strstr(home, "tone=grey\nvalue=Off\n"), "a parked status left by a service that is gone: off");
+    CHECK(test_works("state=parked\nlink=0\n"), "a park is a service that works");
     test_home(home, sizeof home, tuned, "state=digital\nlink=0\n", 1, 0, 0, 0);
     CHECK(strstr(home, "value=Stopping\xe2\x80\xa6\n"), "the service on its way out");
     test_home(home, sizeof home, tuned, "", 0, 0, 0, 1);
