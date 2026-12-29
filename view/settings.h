@@ -18,6 +18,7 @@ typedef struct {
     int steady_black;   /* each line takes the smoothed blanking level (fm_cvbs_demod's steady_black) */
     int weak_picture;   /* the decoder's bandwidth follows the noise (fm_cvbs_demod's weak_field; no_weak when off) */
     int temporal;       /* mix still parts of the picture with the frame before (field_calm) */
+    int grain;          /* grain out of the level parts of a noisy picture (field_grain) */
     int flywheel;       /* line and field flywheel (fm_cvbs_demod's flywheel) */
     int hold_lost;      /* lines with nothing of the picture left show the frame before's (field_calm) */
     int cp_offload;     /* four antennas: run MRC on Sparrow2 CP core (IQP_F_CP_OFFLOAD) */

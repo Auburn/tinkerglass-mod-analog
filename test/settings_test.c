@@ -56,6 +56,7 @@ int main(void) {
     CHECK(s.wide == TG_TUNE_WIDE_DEFAULT && s.combine == TG_ANTS_DEFAULT && s.click_filter == CVBS_CLICK_IMPULSES && s.temporal == 1 && s.shape == PIC_SHAPE_43);
     CHECK(s.channel_filter == 1 && s.steady_black == 1 && s.flywheel == 1 && s.hold_lost == 1 && s.weak_picture == 1);
     CHECK(s.weak_recovery == 0);        /* not tried on the goggles yet */
+    CHECK(s.grain == 0);                /* nor this */
     CHECK(s.hud_side == 3 && s.hud_vpos == 2 && s.hud_size == 1);
     CHECK(s.cp_offload == TG_CAPS_CP);
     s = from("cp_offload=0\n");
@@ -94,6 +95,8 @@ int main(void) {
     CHECK(s.channel_filter == 1 && s.steady_black == 1);
     s = from("channel_filter=0\nsteady_black=0\nsync_flywheel=0\nhold_lost_lines=0\nweak_picture=0\n");
     CHECK(s.channel_filter == 0 && s.steady_black == 0 && s.flywheel == 0 && s.hold_lost == 0 && s.weak_picture == 0);
+    s = from("grain_filter=1\n");
+    CHECK(s.grain == 1 && s.temporal == 1);
     s = from("click_filter=Phase impulses\nchannel_filter=1\nsteady_black=1\n");
     CHECK(s.click_filter == CVBS_CLICK_IMPULSES && s.channel_filter == 1 && s.steady_black == 1);
     s = from("click_filter=Off\n");
