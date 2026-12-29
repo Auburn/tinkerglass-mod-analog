@@ -30,7 +30,7 @@ void settings_read(const char *path, analog_settings_t *s) {
     s->shape = PIC_SHAPE_43;
     s->click_filter = 2;
     s->temporal = 1;
-    s->grain = 0;
+    s->grain = 1;
     s->channel_filter = 1;
     s->weak_recovery = 0;
     s->steady_black = 1;
@@ -62,7 +62,7 @@ void settings_read(const char *path, analog_settings_t *s) {
         if (!strcmp(line, "sync_flywheel")) s->flywheel = on(v, 1);
         if (!strcmp(line, "hold_lost_lines")) s->hold_lost = on(v, 1);
         if (!strcmp(line, "temporal_filter")) s->temporal = on(v, 1);
-        if (!strcmp(line, "grain_filter")) s->grain = on(v, 0);
+        if (!strcmp(line, "grain_filter")) s->grain = on(v, 1);
         if (!strcmp(line, "cp_offload")) s->cp_offload = TG_CAPS_CP ? on(v, 1) : 0;
         if (!strcmp(line, "hud_side")) s->hud_side = choice(v, HUD_SIDE, 3);
         if (!strcmp(line, "hud_vpos")) s->hud_vpos = choice(v, HUD_VPOS, 2);

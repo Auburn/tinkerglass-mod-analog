@@ -282,9 +282,9 @@
     "grain_filter": {
       "type": "bool",
       "label": "Grain filter",
-      "default": false,
+      "default": true,
       "live": true,
-      "help": "Smooths the grain in level parts of a noisy picture, such as the sky. Edges and the OSD stay; the finest texture softens, and at the edge of range thin OSD strokes get a little fainter. A clean picture is unchanged. Measured on recordings, not yet on goggles. Applies at once."
+      "help": "Smooths the grain in level parts of a noisy picture, such as the sky. Edges and the OSD stay; the finest texture softens, and at the edge of range thin OSD strokes get a little fainter. A clean picture is unchanged. Applies at once."
     },
     "search_on_open": {
       "type": "bool",
